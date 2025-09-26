@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Dumbbell</title>
+    <style>
+        body {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #87CEEB 0%, #98FB98 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            background: linear-gradient(to bottom, #87CEEB 0%, #98FB98 70%, #90EE90 100%);
+            border: 3px solid #2c3e50;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .dumbbell {
+            position: absolute;
+            width: 40px;
+            height: 30px;
+            left: 80px;
+            transition: none;
+            z-index: 10;
+        }
+
+        .pipe {
+            position: absolute;
+            width: 60px;
+            background: linear-gradient(to right, #2ecc71, #27ae60);
+            border: 2px solid #1e8449;
+            border-radius: 5px;
+        }
+
+        .pipe-top {
+            top: 0;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+        }
+
+        .pipe-bottom {
+            bottom: 0;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+        }
+
+        .score {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #2c3e50;
+            z-index: 20;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            z-index: 30;
+            display: none;
+        }
+
+        .start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            z-index: 30;
+        }
+
+        .btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #2980b9;
+        }
+
+        .instructions {
+            margin: 15px 0;
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+
+        .ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 50px;
+            background: linear-gradient(to bottom, #8B4513, #654321);
+            border-top: 3px solid #5D4037;
+        }
+
+        .collectible {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            z-index: 15;
+            animation: float 2s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container" id="gameContainer">
+        <div class="score" id="score">Puntuación: 0</div>
+        
+        <div class="dumbbell" id="dumbbell">
+            <svg width="40" height="30" viewBox="0 0 40 30">
+                <!-- Mancuerna SVG -->
+                <rect x="2" y="8" width="8" height="14" fill="#2c3e50" rx="2"/>
+                <rect x="30" y="8" width="8" height="14" fill="#2c3e50" rx="2"/>
+                <rect x="10" y="12" width="20" height="6" fill="#34495e" rx="3"/>
+                <circle cx="6" cy="15" r="3" fill="#e74c3c"/>
+                <circle cx="34" cy="15" r="3" fill="#e74c3c"/>
+            </svg>
+        </div>
+
+        <div class="ground"></div>
+
+        <div class="start-screen" id="startScreen">
+            <h2 style="color: #2c3e50; margin-bottom: 20px;">🏋️ Flappy Dumbbell 🏋️</h2>
+            <p style="color: #7f8c8d;">¡Ayuda a la mancuerna a volar entre los obstáculos!</p>
+            <div class="instructions">
+                Haz clic o presiona ESPACIO para volar
+            </div>
+            <button class="btn" onclick="startGame()">Comenzar Juego</button>
+        </div>
+
+        <div class="game-over" id="gameOver">
+            <h2 style="color: #e74c3c; margin-bottom: 20px;">¡Juego Terminado!</h2>
+            <p id="finalScore" style="color: #2c3e50; font-size: 18px; margin-bottom: 20px;"></p>
+            <button class="btn" onclick="restartGame()">Jugar de Nuevo</button>
+        </div>
+    </div>
+
+    <script>
+        let gameState = {
+            isPlaying: false,
+            score: 0,
+            dumbbellY: 250,
+            dumbbellVelocity: 0,
+            pipes: [],
+            collectibles: [],
+            gameSpeed: 2,
+            gravity: 0.5,
+            jumpPower: -8
+        };
+
+        const dumbbell = document.getElementById('dumbbell');
+        const scoreElement = document.getElementById('score');
+        const gameContainer = document.getElementById('gameContainer');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOver');
+        const finalScore = document.getElementById('finalScore');
+
+        function startGame() {
+            gameState.isPlaying = true;
+            gameState.score = 0;
+            gameState.dumbbellY = 250;
+            gameState.dumbbellVelocity = 0;
+            gameState.pipes = [];
+            gameState.collectibles = [];
+            
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            
+            updateScore();
+            gameLoop();
+            generatePipes();
+            generateCollectibles();
+        }
+
+        function restartGame() {
+            // Limpiar pipes y coleccionables existentes
+            document.querySelectorAll('.pipe').forEach(pipe => pipe.remove());
+            document.querySelectorAll('.collectible').forEach(collectible => collectible.remove());
+            startGame();
+        }
+
+        function jump() {
+            if (gameState.isPlaying) {
+                gameState.dumbbellVelocity = gameState.jumpPower;
+            }
+        }
+
+        function updateDumbbell() {
+            gameState.dumbbellVelocity += gameState.gravity;
+            gameState.dumbbellY += gameState.dumbbellVelocity;
+            
+            // Limitar la mancuerna dentro del área de juego
+            if (gameState.dumbbellY < 0) {
+                gameState.dumbbellY = 0;
+                gameState.dumbbellVelocity = 0;
+            }
+            
+            if (gameState.dumbbellY > 520) { // 600 - 50 (ground) - 30 (dumbbell height)
+                endGame();
+            }
+            
+            dumbbell.style.top = gameState.dumbbellY + 'px';
+            
+            // Rotación basada en velocidad
+            const rotation = Math.min(Math.max(gameState.dumbbellVelocity * 3, -30), 30);
+            dumbbell.style.transform = `rotate(${rotation}deg)`;
+        }
+
+        function generatePipes() {
+            if (!gameState.isPlaying) return;
+            
+            // Verificar que no haya pipes muy cerca antes de generar uno nuevo
+            const lastPipe = gameState.pipes[gameState.pipes.length - 1];
+            if (lastPipe && lastPipe.x > 200) {
+                setTimeout(generatePipes, 500);
+                return;
+            }
+            
+            const gapSize = 200; // Espacio más grande entre pipes
+            const minHeight = 60;
+            const maxHeight = 280;
+            const pipeHeight = Math.random() * (maxHeight - minHeight) + minHeight;
+            
+            // Pipe superior
+            const topPipe = document.createElement('div');
+            topPipe.className = 'pipe pipe-top';
+            topPipe.style.height = pipeHeight + 'px';
+            topPipe.style.left = '400px';
+            gameContainer.appendChild(topPipe);
+            
+            // Pipe inferior
+            const bottomPipe = document.createElement('div');
+            bottomPipe.className = 'pipe pipe-bottom';
+            bottomPipe.style.height = (550 - pipeHeight - gapSize) + 'px';
+            bottomPipe.style.left = '400px';
+            gameContainer.appendChild(bottomPipe);
+            
+            gameState.pipes.push({
+                top: topPipe,
+                bottom: bottomPipe,
+                x: 400,
+                scored: false
+            });
+            
+            // Tiempo fijo más largo entre pipes
+            setTimeout(generatePipes, 3500);
+        }
+
+        function generateCollectibles() {
+            if (!gameState.isPlaying) return;
+            
+            // Verificar si hay pipes cerca para evitar superposición
+            let safeToGenerate = true;
+            let collectibleX = 450;
+            
+            gameState.pipes.forEach(pipe => {
+                // Si hay un pipe cerca, no generar polera
+                if (Math.abs(pipe.x - collectibleX) < 150) {
+                    safeToGenerate = false;
+                }
+            });
+            
+            if (!safeToGenerate) {
+                // Intentar de nuevo en 1 segundo
+                setTimeout(generateCollectibles, 1000);
+                return;
+            }
+            
+            const collectible = document.createElement('div');
+            collectible.className = 'collectible';
+            collectible.style.left = collectibleX + 'px';
+            // Generar en área segura, evitando el suelo y el techo
+            collectible.style.top = (Math.random() * 350 + 100) + 'px';
+            
+            // SVG de polera de gym
+            collectible.innerHTML = `
+                <svg width="30" height="30" viewBox="0 0 30 30">
+                    <!-- Polera de gym -->
+                    <rect x="8" y="8" width="14" height="18" fill="#e74c3c" rx="2"/>
+                    <rect x="6" y="6" width="4" height="8" fill="#e74c3c" rx="2"/>
+                    <rect x="20" y="6" width="4" height="8" fill="#e74c3c" rx="2"/>
+                    <rect x="10" y="10" width="10" height="2" fill="#fff"/>
+                    <rect x="10" y="13" width="10" height="2" fill="#fff"/>
+                    <circle cx="15" cy="20" r="2" fill="#fff"/>
+                </svg>
+            `;
+            
+            gameContainer.appendChild(collectible);
+            
+            gameState.collectibles.push({
+                element: collectible,
+                x: collectibleX,
+                y: parseInt(collectible.style.top)
+            });
+            
+            // Generar nueva polera cada 4-7 segundos
+            setTimeout(generateCollectibles, Math.random() * 3000 + 4000);
+        }
+
+        function updateCollectibles() {
+            gameState.collectibles.forEach((collectible, index) => {
+                collectible.x -= gameState.gameSpeed;
+                collectible.element.style.left = collectible.x + 'px';
+                
+                // Verificar colisión con la mancuerna
+                const dumbbellLeft = 80;
+                const dumbbellRight = 120;
+                const dumbbellTop = gameState.dumbbellY;
+                const dumbbellBottom = gameState.dumbbellY + 30;
+                
+                const collectibleLeft = collectible.x;
+                const collectibleRight = collectible.x + 30;
+                const collectibleTop = collectible.y;
+                const collectibleBottom = collectible.y + 30;
+                
+                // Detectar colisión
+                if (dumbbellRight > collectibleLeft && 
+                    dumbbellLeft < collectibleRight && 
+                    dumbbellBottom > collectibleTop && 
+                    dumbbellTop < collectibleBottom) {
+                    
+                    // Recolectar polera
+                    gameState.score += 5; // 5 puntos por polera
+                    updateScore();
+                    
+                    // Remover polera
+                    collectible.element.remove();
+                    gameState.collectibles.splice(index, 1);
+                }
+                
+                // Remover poleras que salieron de pantalla
+                if (collectible.x < -30) {
+                    collectible.element.remove();
+                    gameState.collectibles.splice(index, 1);
+                }
+            });
+        }
+
+        function updatePipes() {
+            gameState.pipes.forEach((pipe, index) => {
+                pipe.x -= gameState.gameSpeed;
+                pipe.top.style.left = pipe.x + 'px';
+                pipe.bottom.style.left = pipe.x + 'px';
+                
+                // Verificar puntuación
+                if (!pipe.scored && pipe.x < 80) {
+                    pipe.scored = true;
+                    gameState.score++;
+                    updateScore();
+                }
+                
+                // Verificar colisión con márgenes más precisos
+                const dumbbellTop = gameState.dumbbellY + 2; // Margen superior
+                const dumbbellBottom = gameState.dumbbellY + 28; // Margen inferior
+                const dumbbellLeft = 82; // Margen izquierdo
+                const dumbbellRight = 118; // Margen derecho
+                
+                const pipeLeft = pipe.x + 2; // Margen del borde del pipe
+                const pipeRight = pipe.x + 58; // Margen del borde derecho del pipe
+                const topPipeHeight = parseInt(pipe.top.style.height) - 2; // Margen inferior del pipe superior
+                const bottomPipeTop = 550 - parseInt(pipe.bottom.style.height) + 2; // Margen superior del pipe inferior
+                
+                // Solo verificar colisión si hay superposición real
+                if (dumbbellRight > pipeLeft && dumbbellLeft < pipeRight) {
+                    if (dumbbellTop <= topPipeHeight || dumbbellBottom >= bottomPipeTop) {
+                        endGame();
+                    }
+                }
+                
+                // Remover pipes que salieron de pantalla
+                if (pipe.x < -60) {
+                    pipe.top.remove();
+                    pipe.bottom.remove();
+                    gameState.pipes.splice(index, 1);
+                }
+            });
+        }
+
+        function updateScore() {
+            scoreElement.textContent = `Puntuación: ${gameState.score}`;
+        }
+
+        function endGame() {
+            gameState.isPlaying = false;
+            finalScore.textContent = `Puntuación final: ${gameState.score}`;
+            gameOverScreen.style.display = 'block';
+        }
+
+        function gameLoop() {
+            if (!gameState.isPlaying) return;
+            
+            updateDumbbell();
+            updatePipes();
+            updateCollectibles();
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                jump();
+            }
+        });
+
+        gameContainer.addEventListener('click', jump);
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9853fadb843b8bb0',t:'MTc1ODkwMjQ4Ni4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
